@@ -1,0 +1,6 @@
+{
+  "name": "PixelForge Studio",
+  "description": "Professional microstock image upscaler, AI enhancement, multimodal metadata generator, and batch processing engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
