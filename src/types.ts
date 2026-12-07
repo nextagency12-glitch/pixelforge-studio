@@ -65,6 +65,25 @@ export interface AssetMetadata {
   qualityAssessment?: QualityRiskAssessment;
 }
 
+export interface UpscaleQualityCheckItem {
+  name: string;
+  status: "PASS" | "WARNING" | "FAIL";
+  detail: string;
+}
+
+export interface UpscaleQualityAudit {
+  score: number; // 0 to 100
+  status: "STOCK_READY" | "WARNING" | "HIGH_RISK";
+  scaleFactor: number;
+  outputMegapixels: number;
+  edgeAcutance: number; // 0 to 100
+  flatNoiseLevel: number; // lower is cleaner
+  haloRiskPercent: number; // lower is cleaner
+  dpiEmbedded: boolean;
+  checks: UpscaleQualityCheckItem[];
+  recommendations: string[];
+}
+
 export interface AssetItem {
   id: string; // Unique internal asset ID
   filename: string;
@@ -82,10 +101,12 @@ export interface AssetItem {
   processedBlob?: Blob;
   widthOutput?: number;
   heightOutput?: number;
+  megapixelsOutput?: number;
   outputFileSize?: number;
   scaleMode?: UpscaleMode;
   engineUsed?: UpscaleEngine;
   scaleFactor?: number;
+  upscaleAudit?: UpscaleQualityAudit;
   
   // Workflow & state
   status: ProcessingStatus;
