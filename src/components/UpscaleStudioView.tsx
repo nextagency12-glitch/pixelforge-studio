@@ -17,6 +17,8 @@ import {
   Search,
   Loader2,
   Move,
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
 import { AssetItem, AppSettings, UpscaleMode, UpscaleEngine, QualityPreset } from "../types";
 import {
@@ -60,7 +62,7 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
   const currentAsset = selectedAsset || assets[0] || null;
 
   // Upscale configuration states
-  const [mode, setMode] = useState<UpscaleMode>(settings.defaultUpscaleMode || "4X");
+  const [mode, setMode] = useState<UpscaleMode>(settings.defaultUpscaleMode || "AUTO");
   const [engine, setEngine] = useState<UpscaleEngine>(settings.defaultEngine || "fast");
   const [customMult, setCustomMult] = useState(2);
   const [preset, setPreset] = useState<QualityPreset>(settings.defaultQualityPreset || "Stock Ready");
@@ -71,12 +73,12 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
   );
 
   // Quality filter sliders
-  const [sharpness, setSharpness] = useState(settings.sharpness || 50);
-  const [denoise, setDenoise] = useState(settings.denoise || 25);
-  const [detailRecovery, setDetailRecovery] = useState(settings.detailRecovery || 40);
-  const [compressionCleanup, setCompressionCleanup] = useState(settings.compressionCleanup || 30);
-  const [preservationStrength, setPreservationStrength] = useState(settings.preservationStrength || 85);
-  const [aiStrength, setAiStrength] = useState(settings.aiStrength || 65);
+  const [sharpness, setSharpness] = useState(settings.sharpness ?? 40);
+  const [denoise, setDenoise] = useState(settings.denoise ?? 22);
+  const [detailRecovery, setDetailRecovery] = useState(settings.detailRecovery ?? 30);
+  const [compressionCleanup, setCompressionCleanup] = useState(settings.compressionCleanup ?? 35);
+  const [preservationStrength, setPreservationStrength] = useState(settings.preservationStrength ?? 88);
+  const [aiStrength, setAiStrength] = useState(settings.aiStrength ?? 55);
 
   // Viewer interactive states
   const [viewMode, setViewMode] = useState<ComparisonViewMode>("slider");
@@ -243,6 +245,11 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
             if (data.enhancedImage) {
               sourceImg = await loadImage(data.enhancedImage);
             } else {
+              onNotify(
+                "Menggunakan Lanczos-3 Studio Engine",
+                data.message || "AI Enhance tidak tersedia, otomatis menggunakan Lanczos-3 Anti-Ringing.",
+                "warning"
+              );
               sourceImg = await loadImage(fallbackSource);
             }
           } else {
@@ -276,6 +283,7 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
         scaleMode: mode,
         engineUsed: engine,
         scaleFactor: targetDims.scaleFactor,
+        upscaleAudit: result.audit,
         status: "COMPLETED",
         completedAt: Date.now(),
       };
@@ -286,10 +294,14 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
 
       const outMP = ((result.width * result.height) / 1_000_000).toFixed(1);
       const sizeMB = (result.blob.size / (1024 * 1024)).toFixed(2);
+      const auditLabel =
+        result.audit.status === "STOCK_READY"
+          ? `Skor Audit ${result.audit.score}/100 (Stock Ready)`
+          : `Skor Audit ${result.audit.score}/100 (Cek Peringatan Kualitas)`;
       onNotify(
-        "Upscale Completed Successfully",
-        `Output: ${result.width} × ${result.height} px (${outMP} MP • ${sizeMB} MB) • Stock Ready`,
-        "success"
+        "Upscale Selesai",
+        `Output: ${result.width} × ${result.height} px (${outMP} MP • ${sizeMB} MB) • ${auditLabel}`,
+        result.audit.status === "STOCK_READY" ? "success" : "warning"
       );
     } catch (err: any) {
       console.error("Upscale failed:", err);
@@ -857,44 +869,164 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
             </div>
           </div>
 
-          {/* Microstock Rejection-Free Quality Assurance */}
-          <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-950/30 to-[#151518] border border-emerald-500/20 text-xs space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span className="font-semibold text-white">Stock Acceptance Quality Engine</span>
+          {/* Real Measured Post-Upscale Microstock Quality Audit */}
+          {currentAsset.upscaleAudit ? (
+            <div
+              className={`p-4 rounded-xl border text-xs space-y-3 ${
+                currentAsset.upscaleAudit.status === "STOCK_READY"
+                  ? "bg-gradient-to-r from-emerald-950/30 to-[#151518] border-emerald-500/25"
+                  : currentAsset.upscaleAudit.status === "WARNING"
+                  ? "bg-gradient-to-r from-amber-950/30 to-[#151518] border-amber-500/30"
+                  : "bg-gradient-to-r from-red-950/30 to-[#151518] border-red-500/30"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck
+                    className={`w-4 h-4 ${
+                      currentAsset.upscaleAudit.status === "STOCK_READY"
+                        ? "text-emerald-400"
+                        : currentAsset.upscaleAudit.status === "WARNING"
+                        ? "text-amber-400"
+                        : "text-red-400"
+                    }`}
+                  />
+                  <span className="font-semibold text-white">
+                    Audit Kualitas Pixel (Inspeksi 100% Zoom)
+                  </span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded border ${
+                    currentAsset.upscaleAudit.status === "STOCK_READY"
+                      ? "text-emerald-300 bg-emerald-500/15 border-emerald-500/30"
+                      : currentAsset.upscaleAudit.status === "WARNING"
+                      ? "text-amber-300 bg-amber-500/15 border-amber-500/30"
+                      : "text-red-300 bg-red-500/15 border-red-500/30"
+                  }`}
+                >
+                  Skor {currentAsset.upscaleAudit.score}/100 •{" "}
+                  {currentAsset.upscaleAudit.status === "STOCK_READY"
+                    ? "STOCK READY"
+                    : currentAsset.upscaleAudit.status === "WARNING"
+                    ? "PERLU CEK"
+                    : "RISIKO REJECT"}
+                </span>
               </div>
-              <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                Agency Review Safe
-              </span>
+
+              {/* Measured Metrics */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div className="p-2 rounded-lg bg-white/5 border border-white/5">
+                  <div className="text-[10px] text-[#74747D]">Edge Acutance</div>
+                  <div className="text-white font-mono font-semibold mt-0.5">
+                    {currentAsset.upscaleAudit.edgeAcutance}/100
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-white/5 border border-white/5">
+                  <div className="text-[10px] text-[#74747D]">Halo / Oversharp</div>
+                  <div
+                    className={`font-mono font-semibold mt-0.5 ${
+                      currentAsset.upscaleAudit.haloRiskPercent <= 2.5
+                        ? "text-emerald-400"
+                        : currentAsset.upscaleAudit.haloRiskPercent <= 6
+                        ? "text-amber-400"
+                        : "text-red-400"
+                    }`}
+                  >
+                    {currentAsset.upscaleAudit.haloRiskPercent}%
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-white/5 border border-white/5">
+                  <div className="text-[10px] text-[#74747D]">Flat-Area Noise</div>
+                  <div
+                    className={`font-mono font-semibold mt-0.5 ${
+                      currentAsset.upscaleAudit.flatNoiseLevel <= 1.8
+                        ? "text-emerald-400"
+                        : currentAsset.upscaleAudit.flatNoiseLevel <= 3.2
+                        ? "text-amber-400"
+                        : "text-red-400"
+                    }`}
+                  >
+                    {currentAsset.upscaleAudit.flatNoiseLevel}
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-white/5 border border-white/5">
+                  <div className="text-[10px] text-[#74747D]">Rasio & Density</div>
+                  <div className="text-white font-mono font-semibold mt-0.5">
+                    {currentAsset.upscaleAudit.scaleFactor}× •{" "}
+                    {currentAsset.upscaleAudit.dpiEmbedded ? "300 DPI" : "PNG/WebP"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Detailed Check Items */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {currentAsset.upscaleAudit.checks.map((chk, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2 rounded-lg bg-black/25 border border-white/5 flex items-start gap-2"
+                  >
+                    {chk.status === "PASS" ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : chk.status === "WARNING" ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold text-white text-[11px]">{chk.name}</div>
+                      <div className="text-[10px] text-[#9A9AA4] leading-snug">{chk.detail}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {currentAsset.upscaleAudit.recommendations.length > 0 && (
+                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200/90 space-y-1">
+                  <div className="font-semibold text-amber-300">Saran Perbaikan Sebelum Upload:</div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[10px]">
+                    {currentAsset.upscaleAudit.recommendations.map((rec, i) => (
+                      <li key={i}>{rec}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-              <div className="p-2 rounded-lg bg-white/5 border border-white/5">
-                <div className="text-[10px] text-[#74747D]">Anti-Halo Limiter</div>
-                <div className="text-emerald-400 font-medium mt-0.5">
-                  Active (0 Fringes)
+          ) : (
+            <div className="p-4 rounded-xl bg-[#151518] border border-white/7 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#FF8A00]" />
+                  <span className="font-semibold text-white">Lanczos-3 Anti-Ringing Stock Engine</span>
                 </div>
+                <span className="text-[10px] text-[#B8B8BE] font-mono bg-white/5 px-2 py-0.5 rounded border border-white/10">
+                  Belum Diaudit
+                </span>
               </div>
-              <div className="p-2 rounded-lg bg-white/5 border border-white/5">
-                <div className="text-[10px] text-[#74747D]">Luminance Isolation</div>
-                <div className="text-emerald-400 font-medium mt-0.5">
-                  Zero Chroma Bleed
+              <p className="text-[11px] text-[#9A9AA4] leading-relaxed">
+                Pipeline baru menjalankan <strong className="text-white">Pre-Upscale Chroma Deblock</strong> →{" "}
+                <strong className="text-white">Single-Pass Lanczos-3 Anti-Ringing</strong> →{" "}
+                <strong className="text-white">Scale-Aware USM & Additive Color-Safe</strong>. Klik{" "}
+                <em>Upscale Image</em> untuk mengukur skor ketajaman, halo, dan noise aktual pada zoom 100%.
+              </p>
+              {targetDims.scaleFactor > 3.0 && (
+                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="text-amber-300">Peringatan Rasio {targetDims.scaleFactor}×:</strong>{" "}
+                    Pembesaran raster di atas 3× berisiko tampak lembut pada zoom 100% dan ditolak "Quality Issues" di Adobe Stock. Mode{" "}
+                    <button
+                      type="button"
+                      onClick={() => setMode("AUTO")}
+                      className="underline font-semibold text-white hover:text-[#FF8A00]"
+                    >
+                      AUTO (Smart Fit)
+                    </button>{" "}
+                    direkomendasikan.
+                  </div>
                 </div>
-              </div>
-              <div className="p-2 rounded-lg bg-white/5 border border-white/5">
-                <div className="text-[10px] text-[#74747D]">Metadata Density</div>
-                <div className="text-emerald-400 font-medium mt-0.5">
-                  300 DPI Embedded
-                </div>
-              </div>
-              <div className="p-2 rounded-lg bg-white/5 border border-white/5">
-                <div className="text-[10px] text-[#74747D]">Noise & Sky Clean</div>
-                <div className="text-emerald-400 font-medium mt-0.5">
-                  Bilateral Denoised
-                </div>
-              </div>
+              )}
             </div>
-          </div>
+          )}
 
           {/* Image Picker Carousel (when multiple images are loaded) */}
           {assets.length > 1 && (
@@ -1006,8 +1138,8 @@ export const UpscaleStudioView: React.FC<UpscaleStudioViewProps> = ({
                     : "bg-[#19191D] border-white/10 text-[#74747D] hover:text-white"
                 }`}
               >
-                <div className="font-semibold text-xs text-white">Fast Upscale</div>
-                <div className="text-[10px] text-[#74747D] mt-0.5">Stepped high-quality local bicubic</div>
+                <div className="font-semibold text-xs text-white">Studio Lanczos-3</div>
+                <div className="text-[10px] text-[#74747D] mt-0.5">Single-pass anti-ringing + pre-denoise</div>
               </button>
 
               <button
