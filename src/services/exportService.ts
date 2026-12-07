@@ -407,6 +407,16 @@ export function runPreExportQualityCheck(assets: AssetItem[]): PreExportQualityC
       messages.push("Completed without processed image file");
     }
 
+    if (asset.upscaleAudit) {
+      if (asset.upscaleAudit.status === "HIGH_RISK") {
+        if (assetSeverity !== "FAIL") assetSeverity = "WARNING";
+        messages.push(`Upscale quality risk (score ${asset.upscaleAudit.score}/100, scale ${asset.upscaleAudit.scaleFactor}x)`);
+      } else if (asset.upscaleAudit.outputMegapixels < 4.0) {
+        if (assetSeverity !== "FAIL") assetSeverity = "WARNING";
+        messages.push(`Output below 4.0 MP (${asset.upscaleAudit.outputMegapixels} MP)`);
+      }
+    }
+
     if (asset.status === "FAILED") {
       assetSeverity = "FAIL";
       messages.push(`Processing failed: ${asset.error || "Unknown error"}`);

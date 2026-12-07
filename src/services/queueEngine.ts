@@ -410,7 +410,7 @@ export class QueueEngine {
       targetMime = this.settings.defaultOutputFormat;
     }
 
-    // High precision local canvas resampling
+    // High precision studio Lanczos-3 + scale-aware finishing
     const result = await upscaleImageLocally(
       sourceImgElement,
       targetWidth,
@@ -423,10 +423,12 @@ export class QueueEngine {
     asset.processedUrl = URL.createObjectURL(result.blob);
     asset.widthOutput = result.width;
     asset.heightOutput = result.height;
+    asset.megapixelsOutput = Number(((result.width * result.height) / 1_000_000).toFixed(1));
     asset.outputFileSize = result.blob.size;
     asset.scaleMode = mode;
     asset.engineUsed = engine;
     asset.scaleFactor = scaleFactor;
+    asset.upscaleAudit = result.audit;
 
     this.callbacks.onAssetUpdated({ ...asset });
   }
